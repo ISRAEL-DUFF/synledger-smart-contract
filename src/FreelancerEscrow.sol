@@ -2,18 +2,34 @@
 pragma solidity ^0.8.20;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {ReentrancyGuard} from "openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol";
-import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {
+    ReentrancyGuard
+} from "openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol";
+import {
+    SafeERC20
+} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 
-contract SynledgerEscrow is ReentrancyGuard {
+contract FreelancerEscrow is ReentrancyGuard {
     using SafeERC20 for IERC20;
 
-    constructor() {
-        
-    }
+    constructor() {}
 
-    enum EscrowStatus { Unfunded, Funded, Inprogress, Completed, Refunded, Disputed, Resolved }
-    enum MilestoneStatus { Pending, Approved, PartialRelease, Released, Canceled }
+    enum EscrowStatus {
+        Unfunded,
+        Funded,
+        Inprogress,
+        Completed,
+        Refunded,
+        Disputed,
+        Resolved
+    }
+    enum MilestoneStatus {
+        Pending,
+        Approved,
+        PartialRelease,
+        Released,
+        Canceled
+    }
 
     struct Milestone {
         uint256 amount;
@@ -29,27 +45,41 @@ contract SynledgerEscrow is ReentrancyGuard {
     struct Escrow {
         address client;
         address freelancer;
-        address token;  // ERC-20 address (USDC/USDT)
+        address token; // ERC-20 address (USDC/USDT)
         uint256 totalAmount;
         uint256 fundedAmount;
         uint256 releasedAmount;
         uint256 createdAt;
         EscrowStatus status;
-        bool cancellable;   // this has to be checked before work starts
+        bool cancellable; // this has to be checked before work starts
         Milestone[] milestones;
     }
 
     Escrow[] private escrows;
 
     /* Events */
-    event EscrowCreated(uint256 indexed escrowId, address indexed client, address indexed freelancer, address token, uint256 totalAmount);
+    event EscrowCreated(
+        uint256 indexed escrowId,
+        address indexed client,
+        address indexed freelancer,
+        address token,
+        uint256 totalAmount
+    );
     event Funded(uint256 indexed escrowId, uint256 amount);
-    event MilestoneApproved(uint256 indexed escrowId, uint256 index, uint256 amount);
+    event MilestoneApproved(
+        uint256 indexed escrowId,
+        uint256 index,
+        uint256 amount
+    );
     event Released(uint256 indexed escrowId, uint256 amount, address to);
     event PartialRelease(uint256 indexed escrowId, uint256 amount, address to);
     event Refunded(uint256 indexed escrowId, uint256 amount, address to);
     event Disputed(uint256 indexed escrowId, address raisedBy);
-    event Resolved(uint256 indexed escrowId, address winner, uint256 amountReleased);
+    event Resolved(
+        uint256 indexed escrowId,
+        address winner,
+        uint256 amountReleased
+    );
 
     function createEscrow(
         address _freelancer,
@@ -58,13 +88,13 @@ contract SynledgerEscrow is ReentrancyGuard {
         uint256[] calldata _milestones,
         bool _cancellable
     ) external returns (uint256 escrowId) {
-        if(_totalAmount == 0) {
+        if (_totalAmount == 0) {
             revert("total amount must not be zero");
         }
 
         uint256 milestoneTotalAmount = 0;
         Milestone[] memory tempMilestones = new Milestone[](_milestones.length);
-        for(uint256 i = 0; i < _milestones.length; i++) {
+        for (uint256 i = 0; i < _milestones.length; i++) {
             uint256 amt = _milestones[i];
             milestoneTotalAmount += amt;
             tempMilestones[i] = Milestone({
@@ -79,7 +109,7 @@ contract SynledgerEscrow is ReentrancyGuard {
             });
         }
 
-        if(milestoneTotalAmount != _totalAmount) {
+        if (milestoneTotalAmount != _totalAmount) {
             revert("Total milestone amount must equal totalAmount");
         }
 
@@ -90,7 +120,7 @@ contract SynledgerEscrow is ReentrancyGuard {
         Escrow storage newEscrow = escrows[newEscrowId];
 
         // Assign fields one by one
-        newEscrow.client = msg.sender;  // this is the person who created the contract
+        newEscrow.client = msg.sender; // this is the person who created the contract
         newEscrow.freelancer = _freelancer;
         newEscrow.token = _token;
         newEscrow.totalAmount = _totalAmount;
@@ -104,7 +134,13 @@ contract SynledgerEscrow is ReentrancyGuard {
             newEscrow.milestones.push(tempMilestones[i]);
         }
 
-        emit EscrowCreated(newEscrowId, msg.sender, _freelancer, _token, _totalAmount);
+        emit EscrowCreated(
+            newEscrowId,
+            msg.sender,
+            _freelancer,
+            _token,
+            _totalAmount
+        );
 
         return newEscrowId;
     }
@@ -122,7 +158,7 @@ contract SynledgerEscrow is ReentrancyGuard {
 
         e.fundedAmount += amount;
 
-        if(e.fundedAmount < e.totalAmount) {
+        if (e.fundedAmount < e.totalAmount) {
             e.status = EscrowStatus.Inprogress;
         } else {
             e.status = EscrowStatus.Funded;
@@ -143,22 +179,27 @@ contract SynledgerEscrow is ReentrancyGuard {
         emit MilestoneApproved(id, mIndex, m.amount);
     }
 
-    /** 
+    /**
      * NOTE: if the current milestone amount m.amount is greater than the remaining amount,
      * then it means that the milestone m will not be fully paid and hence, should not be marked as Released but partial release
      * and the balance tracked in a field called 'balanceToRelease' within the milestone
-    */
+     */
     function releaseApproved(uint256 id) external nonReentrant {
         require(id < escrows.length, "Invalid escrow ID");
 
         Escrow storage e = escrows[id];
-        require(e.status == EscrowStatus.Funded || e.status == EscrowStatus.Inprogress);
+        require(
+            e.status == EscrowStatus.Funded ||
+                e.status == EscrowStatus.Inprogress
+        );
 
         uint256 approvedButUnreleased;
         for (uint256 i = 0; i < e.milestones.length; i++) {
             if (e.milestones[i].status == MilestoneStatus.Approved) {
                 approvedButUnreleased += e.milestones[i].amount;
-            } else if(e.milestones[i].status == MilestoneStatus.PartialRelease) {
+            } else if (
+                e.milestones[i].status == MilestoneStatus.PartialRelease
+            ) {
                 approvedButUnreleased += e.milestones[i].balanceToRelease;
             }
         }
@@ -166,7 +207,10 @@ contract SynledgerEscrow is ReentrancyGuard {
         uint256 pendingToRelease = approvedButUnreleased;
 
         // ensure accounting sanity before subtraction
-        require(e.fundedAmount >= e.releasedAmount, "Invalid escrow accounting");
+        require(
+            e.fundedAmount >= e.releasedAmount,
+            "Invalid escrow accounting"
+        );
         uint256 buffer = e.fundedAmount - e.releasedAmount;
         uint256 toPay = buffer < pendingToRelease ? buffer : pendingToRelease;
 
@@ -179,7 +223,7 @@ contract SynledgerEscrow is ReentrancyGuard {
             uint256 used = 0;
 
             if (m.status == MilestoneStatus.Approved) {
-                if(m.amount <= remaining) {
+                if (m.amount <= remaining) {
                     used = m.amount;
                     m.amountReleased += m.amount;
                     m.status = MilestoneStatus.Released;
@@ -191,8 +235,8 @@ contract SynledgerEscrow is ReentrancyGuard {
                     m.amountReleased += remaining;
                     isPartialRelease = true;
                 }
-            } else if(m.status == MilestoneStatus.PartialRelease) {
-                if(m.balanceToRelease <= remaining) {
+            } else if (m.status == MilestoneStatus.PartialRelease) {
+                if (m.balanceToRelease <= remaining) {
                     used = m.balanceToRelease;
                     m.status = MilestoneStatus.Released;
                     m.amountReleased += m.balanceToRelease;
@@ -212,7 +256,7 @@ contract SynledgerEscrow is ReentrancyGuard {
         e.releasedAmount += toPay;
         IERC20(e.token).safeTransfer(e.freelancer, toPay);
 
-        if(isPartialRelease) {
+        if (isPartialRelease) {
             emit PartialRelease(id, toPay, e.freelancer);
         } else {
             emit Released(id, toPay, e.freelancer);
@@ -226,13 +270,16 @@ contract SynledgerEscrow is ReentrancyGuard {
         require(msg.sender == e.client, "Only Client can cancel");
         require(e.cancellable, "Escrow is not cancellable");
         for (uint256 i = 0; i < e.milestones.length; i++) {
-            require(e.milestones[i].status == MilestoneStatus.Pending, "All Milestones must be in pending state");
+            require(
+                e.milestones[i].status == MilestoneStatus.Pending,
+                "All Milestones must be in pending state"
+            );
         }
         uint256 refundable = e.fundedAmount - e.releasedAmount;
-        e.status = EscrowStatus.Canceled;
-        
+        e.status = EscrowStatus.Refunded;
+
         if (refundable > 0) {
-            emit Refunded(id, uint256 amount, e.client);
+            emit Refunded(id, refundable, e.client);
             IERC20(e.token).safeTransfer(e.client, refundable);
         }
     }
