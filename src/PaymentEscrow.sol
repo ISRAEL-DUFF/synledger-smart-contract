@@ -12,11 +12,11 @@ import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
 
 /**
- * @title EscrowManager
+ * @title PaymentEscrow
  * @notice Manages escrow of stablecoins during payment processing
  * @dev Holds crypto while fiat payment is being confirmed
  */
-contract EscrowManager is ReentrancyGuard, Pausable, AccessControl {
+contract PaymentEscrow is ReentrancyGuard, Pausable, AccessControl {
     using SafeERC20 for IERC20;
 
     bytes32 public constant ORACLE_ROLE = keccak256("ORACLE_ROLE");

@@ -3,7 +3,7 @@
 pragma solidity ^0.8.20;
 
 import {Test} from "forge-std/Test.sol";
-import {console} from "forge-std/console.sol";
+// import {console} from "forge-std/console.sol";
 import {FreelancerEscrow} from "../src/FreelancerEscrow.sol";
 
 // Minimal ERC20 mock used for tests (top-level)
@@ -58,13 +58,13 @@ contract MockERC20 {
 }
 
 contract EscrowTest is Test {
-    SynledgerEscrow escrow;
+    FreelancerEscrow escrow;
     address CLIENT = makeAddr("client");
     uint constant SEND_VALUE = 0.1 ether; // 100000000000000000
     uint256 constant INITIAL_BALANCE = 10 ether;
 
     function setUp() public {
-        escrow = new SynledgerEscrow();
+        escrow = new FreelancerEscrow();
     }
 
     function testCreateEscrow() public {
@@ -82,7 +82,7 @@ contract EscrowTest is Test {
             milestones,
             true
         );
-        SynledgerEscrow.Escrow memory escrowCreated = escrow.getEscrowById(
+        FreelancerEscrow.Escrow memory escrowCreated = escrow.getEscrowById(
             escrowId
         );
 
@@ -116,7 +116,7 @@ contract EscrowTest is Test {
         escrow.fund(escrowId, 150 ether);
         vm.stopPrank();
 
-        SynledgerEscrow.Escrow memory escrowCreated = escrow.getEscrowById(
+        FreelancerEscrow.Escrow memory escrowCreated = escrow.getEscrowById(
             escrowId
         );
         assertEq(escrowCreated.client, CLIENT);
@@ -140,18 +140,18 @@ contract EscrowTest is Test {
 
         escrow.approveMilestone(escrowId, 0);
 
-        SynledgerEscrow.Escrow memory escrowCreated = escrow.getEscrowById(
+        FreelancerEscrow.Escrow memory escrowCreated = escrow.getEscrowById(
             escrowId
         );
 
         assertEq(escrowCreated.milestones.length, 3);
         assertEq(
             uint256(escrowCreated.milestones[0].status),
-            uint256(SynledgerEscrow.MilestoneStatus.Approved)
+            uint256(FreelancerEscrow.MilestoneStatus.Approved)
         );
         assertEq(
             uint256(escrowCreated.milestones[2].status),
-            uint256(SynledgerEscrow.MilestoneStatus.Pending)
+            uint256(FreelancerEscrow.MilestoneStatus.Pending)
         );
     }
 }
